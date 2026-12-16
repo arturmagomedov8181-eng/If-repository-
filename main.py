@@ -715,7 +715,7 @@ async def team_lineup(team_id: int, session: AsyncSession = Depends(get_session)
 
 
 @public.get("/ratings/players")
-async def ratings_players(...):
+async def ratings_players(sort: str = "rating", limit: int = 50, session: AsyncSession = Depends(get_session)):
     if sort not in ("rating", "goals", "assists"):
         raise HTTPException(400, "sort: rating | goals | assists")
     rows = await build_player_ratings(session)
