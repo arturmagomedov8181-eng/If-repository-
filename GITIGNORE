@@ -1,4 +1,4 @@
-.env
+env
 data/*.db
 __pycache__/
 *.pyc
