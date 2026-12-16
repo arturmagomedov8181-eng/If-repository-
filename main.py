@@ -717,8 +717,7 @@ async def team_lineup(team_id: int, session: AsyncSession = Depends(get_session)
 @public.get("/ratings/players")
 async def ratings_players(sort: str = "rating", limit: int = 50, session: AsyncSession = Depends(get_session)):
     if sort not in ("rating", "goals", "assists"):
-        raise HTTPException(400, "sort: rating | goals | assists")
-    rows = await build_player_ratings(session)
+        raise HTTPException(400, "sort: rating | goals | assists") rows = await build_player_ratings(session)
     if sort in ("goals", "assists"):
         rows = [r for r in rows if r[sort] > 0]
     rows.sort(key=lambda r: (-r[sort], -r["rating"], r["name"]))
@@ -833,7 +832,8 @@ async def delete_team(team_id: int, session: AsyncSession = Depends(get_session)
 @admin.post("/teams/{team_id}/budget")
 async def adjust_budget(team_id: int, data: BudgetAdjust, session: AsyncSession = Depends(get_session)):
     """Изменение бюджета на сумму (может быть отрицательной) с записью в журнал."""
-    team = await get_or_404(session, Team, team_id, "Команда")new_budget = round(team.budget + data.amount, 2)
+    team = await get_or_404(session, Team, team_id, "Команда")
+    new_budget = round(team.budget + data.amount, 2)
     if new_budget < 0:
         raise HTTPException(400, "Бюджет не может стать отрицательным")
     team.budget = new_budget
@@ -897,8 +897,6 @@ async def delete_player(player_id: int, session: AsyncSession = Depends(get_sess
     await session.delete(player)
     await session.commit()
     return {"ok": True}
-
-
 # ---- матчи
 @admin.post("/matches")
 async def create_match(data: MatchIn, session: AsyncSession = Depends(get_session)):
@@ -1001,6 +999,11 @@ def create_app() -> FastAPI:
 
     app.include_router(router)
     # Фронтенд — один файл index.html
+    @app.get("/health", include_in_schema=False)
+    async def health() -> dict:
+        """Проверка, что веб-сервер жив (откройте https://ваш-домен/health)."""
+        return {"ok": True}
+
     @app.get("/", include_in_schema=False)
     async def index() -> FileResponse:
         return FileResponse(config.INDEX_FILE, headers={"Cache-Control": "no-cache"})
@@ -1033,6 +1036,7 @@ async def main() -> None:
 
     await bot.delete_webhook(drop_pending_updates=True)
 
+    log.info("Веб-сервер стартует на 0.0.0.0:%s (WEBAPP_URL=%s)", config.PORT, config.WEBAPP_URL or "не задан")
     server = uvicorn.Server(uvicorn.Config(create_app(), host="0.0.0.0", port=config.PORT, log_level="info"))
     server_task = asyncio.create_task(server.serve())
     polling_task = asyncio.create_task(dp.start_polling(bot, handle_signals=False))
