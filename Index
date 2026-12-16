@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>ИФ</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+/* Цвета берутся из темы Telegram; запасные значения — для открытия в обычном браузере */
+:root {
+  --bg: var(--tg-theme-bg-color, #ffffff);
+  --text: var(--tg-theme-text-color, #1c1c1e);
+  --hint: var(--tg-theme-hint-color, #8a8a8e);
+  --link: var(--tg-theme-link-color, #2481cc);
+  --btn: var(--tg-theme-button-color, #2481cc);
+  --btn-text: var(--tg-theme-button-text-color, #ffffff);
+  --card: var(--tg-theme-secondary-bg-color, #f1f1f4);
+  --line: color-mix(in srgb, var(--hint) 25%, transparent);
+  --ok: #34a853;
+  --bad: #e5484d;
+  --warn: #f5a623;
+  --tabbar-h: 58px;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.hidden { display: none !important; }
+
+.topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px 10px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.topbar h1 { margin: 0; font-size: 19px; }
+.icon-btn { border: 0; background: var(--card); border-radius: 10px; font-size: 18px; padding: 6px 10px; cursor: pointer; }
+
+main { padding: 12px 12px calc(var(--tabbar-h) + 24px + env(safe-area-inset-bottom)); max-width: 720px; margin: 0 auto; }
+.loading { text-align: center; color: var(--hint); padding: 40px 0; }
+.empty { text-align: center; color: var(--hint); padding: 24px 0; }
+
+.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex;
+  background: var(--bg); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.tabbar button { flex: 1; border: 0; background: none; color: var(--hint); font-size: 11px; padding: 7px 0 6px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
+.tabbar button span { font-size: 20px; line-height: 1; filter: grayscale(1); opacity: .7; }
+.tabbar button.active { color: var(--btn); font-weight: 600; }
+.tabbar button.active span { filter: none; opacity: 1; }
+
+.card { background: var(--card); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+.card.err { color: var(--bad); }
+.section-title { margin: 16px 4px 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--hint); }
+
+/* Чипы / переключатели */
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 10px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; border: 0; border-radius: 18px; padding: 7px 14px; background: var(--card); color: var(--text);
+  font-size: 14px; cursor: pointer; white-space: nowrap; }
+.chip.active { background: var(--btn); color: var(--btn-text); }
+
+/* Таблица */
+.table-wrap { overflow-x: auto; border-radius: 14px; background: var(--card); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { padding: 9px 6px; text-align: center; white-space: nowrap; }
+th { color: var(--hint); font-weight: 500; font-size: 12px; border-bottom: 1px solid var(--line); }
+tr:not(:last-child) td { border-bottom: 1px solid var(--line); }
+td.left, th.left { text-align: left; }
+td.team { display: flex; align-items: center; gap: 8px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+td.pts { font-weight: 700; }
+tr.top td:first-child { box-shadow: inset 3px 0 0 var(--ok); }
+.pos-up { color: var(--ok); } .pos-down { color: var(--bad); }
+
+.logo { position: relative; flex: none; width: 24px; height: 24px; border-radius: 50%; overflow: hidden;
+  background: color-mix(in srgb, var(--btn) 25%, var(--bg)); color: var(--btn);
+  display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+.logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--bg); }
+.logo.big { width: 40px; height: 40px; font-size: 18px; }
+
+/* Матчи */
+.match { cursor: pointer; }
+.m-top { display: flex; justify-content: space-between; color: var(--hint); font-size: 12px; margin-bottom: 8px; }
+.m-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+.m-team { display: flex; align-items: center; gap: 8px; font-weight: 600; min-width: 0; }
+.m-team span.name { overflow: hidden; text-overflow: ellipsis; }
+.m-team.right { flex-direction: row-reverse; text-align: right; }
+.m-score { font-size: 20px; font-weight: 800; min-width: 64px; text-align: center; }
+.badge { padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+.st-scheduled { background: color-mix(in srgb, var(--hint) 20%, transparent); }
+.st-live { background: var(--bad); color: #fff; animation: pulse 1.6s infinite; }
+.st-finished { background: color-mix(in srgb, var(--ok) 25%, transparent); color: var(--ok); }
+.st-pending { background: color-mix(in srgb, var(--warn) 25%, transparent); color: var(--warn); }
+@keyframes pulse { 50% { opacity: .6; } }
+
+.events { margin-top: 12px; }
+.ev { display: grid; grid-template-columns: 1fr 40px 1fr; align-items: center; padding: 5px 0; font-size: 14px; }
+.ev .min { text-align: center; color: var(--hint); font-size: 12px; }
+.ev .l { text-align: right; } .ev .r { text-align: left; }
+
+/* Списки */
+.list-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
+.list-row:not(:last-child) { border-bottom: 1px solid var(--line); }
+.list-row .grow { flex: 1; min-width: 0; }
+.list-row .sub { color: var(--hint); font-size: 12px; }
+.list-row .big { font-weight: 700; font-size: 16px; }
+.pill { display: inline-block; min-width: 38px; text-align: center; padding: 2px 6px; border-radius: 8px;
+  background: color-mix(in srgb, var(--btn) 18%, transparent); color: var(--btn); font-size: 12px; font-weight: 700; }
+.plus { color: var(--ok); font-weight: 700; } .minus { color: var(--bad); font-weight: 700; }
+.arrow { color: var(--hint); }
+
+/* Нижняя шторка */
+.sheet { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; }
+.sheet-body { position: relative; width: 100%; max-height: 85vh; overflow-y: auto; background: var(--bg);
+  border-radius: 20px 20px 0 0; padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); max-width: 720px; margin: 0 auto; }
+.sheet-close { position: absolute; top: 10px; right: 12px; border: 0; background: var(--card); color: var(--text);
+  width: 30px; height: 30px; border-radius: 50%; cursor: pointer; }
+
+.toast { position: fixed; left: 50%; bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  z-index: 40; background: #222; color: #fff; padding: 10px 16px; border-radius: 12px; max-width: 90%; font-size: 14px; text-align: center; }
+.toast.err { background: var(--bad); }
+
+/* Формы (админка) */
+details { background: var(--card); border-radius: 14px; margin-bottom: 10px; }
+summary { padding: 13px 14px; font-weight: 600; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "▾"; float: right; color: var(--hint); }
+details[open] summary::after { content: "▴"; }
+details > .inner { padding: 0 14px 14px; }
+form { display: flex; flex-direction: column; gap: 8px; }
+input, select, textarea { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--text); font: inherit; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+button.btn { border: 0; border-radius: 10px; padding: 11px 14px; background: var(--btn); color: var(--btn-text);
+  font: inherit; font-weight: 600; cursor: pointer; }
+button.btn.ghost { background: var(--bg); color: var(--text); border: 1px solid var(--line); }
+button.btn.ok { background: var(--ok); } button.btn.bad { background: var(--bad); }
+button.btn.sm { padding: 6px 10px; font-size: 13px; }
+.checks label { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.checks input { width: auto; }
+.mini-actions { display: flex; gap: 6px; }
+label.lbl { font-size: 12px; color: var(--hint); margin-bottom: -4px; }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="title">Таблица ИФ</h1>
+    <button id="adminBtn" class="icon-btn hidden" title="Админ-панель">🛠</button>
+  </header>
+
+  <main id="view"></main>
+
+  <nav class="tabbar" id="tabbar">
+    <button data-tab="standings" class="active"><span>🏆</span>Таблица</button>
+    <button data-tab="matches"><span>📅</span>Матчи</button>
+    <button data-tab="squads"><span>👥</span>Составы</button>
+    <button data-tab="ratings"><span>⭐</span>Рейтинги</button>
+    <button data-tab="finance"><span>💰</span>Финансы</button>
+  </nav>
+
+  <div id="sheet" class="sheet hidden">
+    <div class="sheet-body">
+      <button class="sheet-close" id="sheetClose">✕</button>
+      <div id="sheetContent"></div>
+    </div>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+"use strict";
+/* ИФ — Mini App. Чистый JS без сборки. */
+
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const POS = ["ВРТ", "ЗАЩ", "ПЗ", "НАП"];
+const POS_NAMES = { "ВРТ": "Вратари", "ЗАЩ": "Защитники", "ПЗ": "Полузащитники", "НАП": "Нападающие" };
+const STATUS = { scheduled: "Запланирован", live: "Идёт", finished: "Завершён", pending: "Ожидает" };
+const EV_ICON = { goal: "⚽", assist: "👟", yellow: "🟨", red: "🟥" };
+const EV_NAME = { goal: "Гол", assist: "Ассист", yellow: "Жёлтая", red: "Красная" };
+const TITLES = { standings: "Таблица ИФ", matches: "Матчи", squads: "Составы", ratings: "Рейтинги", finance: "Финансы", admin: "Админ-панель" };
+
+const state = {
+  tab: "standings", me: null, tour: null,
+  squadTeam: null, ratingsMode: "rating", finTab: "budgets",
+};
+let renderToken = 0;
+let adm = null; // кэш данных админ-панели
+
+/* ---------------- утилиты ---------------- */
+async function api(path, method = "GET", body) {
+  const opts = { method, headers: { "X-Telegram-Init-Data": tg ? tg.initData : "" } };
+  if (body !== undefined) {
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch("/api" + path, opts);
+  let data = null;
+  try { data = await r.json(); } catch (e) { /* пустой ответ */ }
+  if (!r.ok) {
+    let d = data && data.detail;
+    if (Array.isArray(d)) d = d.map((x) => x.msg).join("; ");
+    throw new Error(d || "Ошибка " + r.status);
+  }
+  return data;
+}
+
+function toast(msg, isErr = false) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.className = "toast" + (isErr ? " err" : "");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.add("hidden"), 3200);
+}
+
+const fmtDate = (iso) => iso ? new Date(iso).toLocaleString("ru-RU",
+  { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+const fmtMoney = (n) => (Number(n) || 0).toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+const fmtSigned = (n) => (n > 0 ? "+" : "") + fmtMoney(n);
+
+function logo(url, name, big = false) {
+  const letter = esc((name || "?").trim().charAt(0).toUpperCase());
+  const img = url ? `<img src="${esc(url)}" alt="" loading="lazy" onerror="this.style.display='none'">` : "";
+  return `<span class="logo${big ? " big" : ""}">${letter}${img}</span>`;
+}
+const empty = (t) => `<div class="empty">${esc(t)}</div>`;
+
+function openSheet(html) { $("#sheetContent").innerHTML = html; $("#sheet").classList.remove("hidden"); }
+function closeSheet() { $("#sheet").classList.add("hidden"); }
+
+/* ---------------- вкладки ---------------- */
+const VIEWS = {
+  async standings() {
+    const rows = await api("/standings");
+    if (!rows.length) return empty("Команд пока нет");
+    const body = rows.map((r) => `
+      <tr class="${r.place <= 3 ? "top" : ""}">
+        <td>${r.place}</td>
+        <td class="left team">${logo(r.logo_url, r.name)}<span>${esc(r.name)}</span></td>
+        <td>${r.played}</td><td>${r.won}</td><td>${r.drawn}</td><td>${r.lost}</td>
+        <td>${r.gf}:${r.ga}</td>
+        <td class="${r.diff > 0 ? "pos-up" : r.diff < 0 ? "pos-down" : ""}">${r.diff > 0 ? "+" : ""}${r.diff}</td>
+        <td class="pts">${r.points}</td>
+      </tr>`).join("");
+    return `<div class="table-wrap"><table>
+      <tr><th>#</th><th class="left">Команда</th><th>И</th><th>В</th><th>Н</th><th>П</th><th>Мячи</th><th>±</th><th>О</th></tr>
+      ${body}</table></div>
+      <p class="empty" style="font-size:12px">Обновляется автоматически каждые 30 сек.</p>`;
+  },
+
+  async matches() {
+    const t = await api("/tours");
+    if (!t.tours.length) return empty("Матчей пока нет");
+    if (state.tour === null || !t.tours.includes(state.tour)) state.tour = t.current ?? t.tours[0];
+    const list = await api("/matches?tour=" + state.tour);
+    const chips = t.tours.map((n) =>
+      `<button class="chip ${n === state.tour ? "active" : ""}" data-tour="${n}">Тур ${n}</button>`).join("");
+    const cards = list.map((m) => {
+      const score = m.status === "scheduled" ? "vs" : `${m.home_score} : ${m.away_score}`;
+      return `<div class="card match" data-match="${m.id}">
+        <div class="m-top"><span>Тур ${m.tour} · ${fmtDate(m.date)}</span>
+          <span class="badge st-${m.status}">${STATUS[m.status]}</span></div>
+        <div class="m-row">
+          <div class="m-team">${logo(m.home_logo, m.home_name)}<span class="name">${esc(m.home_name)}</span></div>
+          <div class="m-score">${score}</div>
+          <div class="m-team right">${logo(m.away_logo, m.away_name)}<span class="name">${esc(m.away_name)}</span></div>
+        </div></div>`;
+    }).join("");
+    return `<div class="chips">${chips}</div>${cards || empty("В этом туре нет матчей")}`;
+  },
+
+  async squads() {
+    const teams = await api("/teams");
+    if (!teams.length) return empty("Команд пока нет");
+    if (!teams.some((t) => t.id === state.squadTeam)) state.squadTeam = teams[0].id;
+    const data = await api(`/teams/${state.squadTeam}/lineup`);
+    const chips = teams.map((t) =>
+      `<button class="chip ${t.id === state.squadTeam ? "active" : ""}" data-team="${t.id}">${esc(t.name)}</button>`).join("");
+
+    const group = (players) => POS.map((pos) => {
+      const ps = players.filter((p) => p.position === pos);
+      if (!ps.length) return "";
+      return `<div class="section-title">${POS_NAMES[pos]}</div><div class="card">` +
+        ps.map((p) => `<div class="list-row"><span class="pill">${pos}</span>
+          <div class="grow">${esc(p.name)}<div class="sub">Стоимость: ${fmtMoney(p.value)}</div></div>
+          <span class="big">${p.rating}</span></div>`).join("") + `</div>`;
+    }).join("");
+
+    const starters = data.players.filter((p) => p.is_starter);
+    const bench = data.players.filter((p) => !p.is_starter);
+    return `<div class="chips">${chips}</div>
+      <div class="card" style="display:flex;gap:12px;align-items:center">${logo(data.team.logo_url, data.team.name, true)}
+        <div><b>${esc(data.team.name)}</b><div class="sub" style="color:var(--hint)">Игроков: ${data.players.length}</div></div></div>
+      <h3 style="margin:14px 4px 0">Стартовый состав</h3>${starters.length ? group(starters) : empty("Состав не задан")}
+      <h3 style="margin:18px 4px 0">Запас</h3>${bench.length ? group(bench) : empty("Запасных нет")}`;
+  },
+
+  async ratings() {
+    const modes = [["rating", "Рейтинг"], ["goals", "Голы"], ["assists", "Ассисты"], ["teams", "Команды"]];
+    const chips = modes.map(([k, n]) =>
+      `<button class="chip ${k === state.ratingsMode ? "active" : ""}" data-rmode="${k}">${n}</button>`).join("");
+    let body;
+    if (state.ratingsMode === "teams") {
+      const rows = await api("/ratings/teams");
+      body = rows.length ? `<div class="card">` + rows.map((r) => `
+        <div class="list-row"><b style="width:22px">${r.place}</b>${logo(r.logo_url, r.name)}
+          <div class="grow">${esc(r.name)}<div class="sub">Очков: ${r.points} · игроков: ${r.players}</div></div>
+          <span class="big">${r.rating}</span></div>`).join("") + `</div>` : empty("Команд пока нет");
+    } else {
+      const rows = await api("/ratings/players?limit=50&sort=" + state.ratingsMode);
+      const val = (r) => state.ratingsMode === "goals" ? r.goals : state.ratingsMode === "assists" ? r.assists : r.rating;
+      body = rows.length ? `<div class="card">` + rows.map((r, i) => `
+        <div class="list-row"><b style="width:22px">${i + 1}</b>
+          <div class="grow">${esc(r.name)}<div class="sub">${r.position} · ${esc(r.team_name)}
+            · ⚽${r.goals} 👟${r.assists}${r.yellow ? " 🟨" + r.yellow : ""}${r.red ? " 🟥" + r.red : ""}</div></div>
+          <span class="big">${val(r)}</span></div>`).join("") + `</div>` : empty("Пока нет данных");
+    }
+    return `<div class="chips">${chips}</div>${body}`;
+  },
+
+  async finance() {
+    const chips = [["budgets", "Бюджеты"], ["transfers", "Трансферы"]].map(([k, n]) =>
+      `<button class="chip ${k === state.finTab ? "active" : ""}" data-fin="${k}">${n}</button>`).join("");
+    let body;
+    if (state.finTab === "budgets") {
+      const d = await api("/budgets");
+      const teams = d.teams.map((t) => `<div class="list-row">${logo(t.logo_url, t.name)}
+        <div class="grow">${esc(t.name)}</div><span class="big">${fmtMoney(t.budget)}</span></div>`).join("");
+      const log = d.log.map((l) => `<div class="list-row"><div class="grow">${esc(l.team_name)}
+        <div class="sub">${esc(l.reason)} · ${fmtDate(l.date)}</div></div>
+        <span class="${l.amount >= 0 ? "plus" : "minus"}">${fmtSigned(l.amount)}</span></div>`).join("");
+      body = `<div class="section-title">Баланс команд</div><div class="card">${teams || empty("Нет команд")}</div>
+        <div class="section-title">История операций</div><div class="card">${log || empty("Операций пока нет")}</div>`;
+    } else {
+      const rows = await api("/transfers");
+      body = rows.length ? rows.map((t) => `<div class="card">
+        <div class="list-row" style="padding-top:0"><div class="grow"><b>${esc(t.player_name)}</b>
+          <span class="pill" style="margin-left:6px">${t.position}</span></div><span class="big">${fmtMoney(t.price)}</span></div>
+        <div>${esc(t.from_team)} <span class="arrow">➜</span> <b>${esc(t.to_team)}</b></div>
+        <div class="sub" style="color:var(--hint);font-size:12px;margin-top:4px">${fmtDate(t.date)}</div></div>`).join("")
+        : empty("Трансферов пока не было");
+    }
+    return `<div class="chips">${chips}</div>${body}`;
+  },
+
+  async admin() {
+    if (!state.me || !state.me.is_admin) return empty("Только для администраторов");
+    return renderAdmin();
+  },
+};
+
+async function show(tab, silent = false) {
+  state.tab = tab;
+  $$(".tabbar button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  $("#title").textContent = TITLES[tab];
+  const token = ++renderToken;
+  if (!silent) $("#view").innerHTML = '<div class="loading">Загрузка…</div>';
+  try {
+    const html = await VIEWS[tab]();
+    if (token !== renderToken) return; // пришёл устаревший ответ
+    $("#view").innerHTML = html;
+  } catch (e) {
+    if (token !== renderToken || silent) return;
+    $("#view").innerHTML = `<div class="card err">${esc(e.message)}</div>`;
+  }
+}
+
+/* ---------------- карточка матча ---------------- */
+async function openMatch(id) {
+  openSheet('<div class="loading">Загрузка…</div>');
+  try {
+    const m = await api("/matches/" + id);
+    const score = m.status === "scheduled" ? "vs" : `${m.home_score} : ${m.away_score}`;
+    const evs = m.events.map((e) => {
+      const left = e.team_id === m.home_id;
+      const txt = `${EV_ICON[e.type]} ${esc(e.player_name)}`;
+      return `<div class="ev"><div class="l">${left ? txt : ""}</div><div class="min">${e.minute}'</div>
+        <div class="r">${left ? "" : txt}</div></div>`;
+    }).join("");
+    $("#sheetContent").innerHTML = `
+      <div class="m-top" style="margin-right:40px"><span>Тур ${m.tour} · ${fmtDate(m.date)}</span>
+        <span class="badge st-${m.status}">${STATUS[m.status]}</span></div>
+      <div class="m-row" style="margin-top:6px">
+        <div class="m-team">${logo(m.home_logo, m.home_name)}<span class="name">${esc(m.home_name)}</span></div>
+        <div class="m-score">${score}</div>
+        <div class="m-team right">${logo(m.away_logo, m.away_name)}<span class="name">${esc(m.away_name)}</span></div>
+      </div>
+      <div class="events">${evs || empty("Событий пока нет")}</div>`;
+  } catch (e) {
+    $("#sheetContent").innerHTML = `<div class="card err">${esc(e.message)}</div>`;
+  }
+}
+
+/* ---------------- админ-панель ---------------- */
+const optTeams = (teams, withEmpty) =>
+  (withEmpty ? '<option value="">— без команды —</option>' : "") +
+  teams.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("");
+
+async function renderAdmin() {
+  const [teams, players, matches, pending] = await Promise.all([
+    api("/teams"), api("/ratings/players?sort=rating&limit=2000"),
+    api("/matches"), api("/transfers?status=pending"),
+  ]);
+  adm = { teams, players, matches };
+  const nameOf = (id) => (teams.find((t) => t.id === id) || {}).name || "?";
+  const matchOpts = '<option value="">— выберите матч —</option>' + matches.map((m) =>
+    `<option value="${m.id}">Тур ${m.tour}: ${esc(m.home_name)} — ${esc(m.away_name)}</option>`).join("");
+  const playerOpts = players.map((p) =>
+    `<option value="${p.id}">${esc(p.name)} (${esc(p.team_name)})</option>`).join("");
+  const posOpts = POS.map((p) => `<option>${p}</option>`).join("");
+  const pend = pending.length ? pending.map((t) => `<div class="list-row">
+      <div class="grow"><b>${esc(t.player_name)}</b><div class="sub">${esc(t.from_team)} ➜ ${esc(t.to_team)} · ${fmtMoney(t.price)}</div></div>
+      <div class="mini-actions"><button class="btn sm ok" data-do="approve" data-id="${t.id}">✓</button>
+      <button class="btn sm bad" data-do="reject" data-id="${t.id}">✕</button></div></div>`).join("")
+    : '<div class="empty">Нет заявок на трансфер</div>';
+
+  return `
+  <details data-k="team"><summary>➕ Команда</summary><div class="inner">
+    <form data-act="team"><input name="name" placeholder="Название" required>
+      <input name="logo_url" placeholder="URL логотипа (необязательно)">
+      <div class="row2"><input name="manager_tg_id" type="number" placeholder="Telegram ID менеджера">
+      <input name="budget" type="number" step="0.01" min="0" placeholder="Бюджет"></div>
+      <button class="btn">Добавить команду</button></form></div></details>
+
+  <details data-k="player"><summary>➕ Игрок</summary><div class="inner">
+    <form data-act="player"><input name="name" placeholder="Имя игрока" required>
+      <div class="row2"><select name="position">${posOpts}</select>
+      <input name="rating" type="number" min="1" max="99" value="70" placeholder="Рейтинг"></div>
+      <select name="team_id">${optTeams(teams, true)}</select>
+      <input name="value" type="number" step="0.01" min="0" placeholder="Стоимость">
+      <button class="btn">Добавить игрока</button></form></div></details>
+
+  <details data-k="match"><summary>📅 Создать матч</summary><div class="inner">
+    <form data-act="match"><div class="row2"><input name="tour" type="number" min="1" value="1" required>
+      <input name="date" type="datetime-local" required></div>
+      <label class="lbl">Хозяева</label><select name="home_id">${optTeams(teams)}</select>
+      <label class="lbl">Гости</label><select name="away_id">${optTeams(teams)}</select>
+      <button class="btn">Создать матч</button></form></div></details>
+
+  <details data-k="result"><summary>🥅 Счёт и события</summary><div class="inner">
+    <select id="resMatch">${matchOpts}</select><div id="resBox" style="margin-top:10px"></div></div></details>
+
+  <details data-k="budget"><summary>💰 Изменить бюджет</summary><div class="inner">
+    <form data-act="budget"><select name="team_id">${optTeams(teams)}</select>
+      <input name="amount" type="number" step="0.01" placeholder="Сумма (− чтобы списать)" required>
+      <input name="reason" placeholder="Причина" value="Корректировка администратором">
+      <button class="btn">Применить</button></form></div></details>
+
+  <details data-k="transfer"><summary>🔄 Трансферы${pending.length ? ` (${pending.length})` : ""}</summary><div class="inner">
+    <div class="section-title" style="margin-top:0">Ожидают решения</div>${pend}
+    <div class="section-title">Новая заявка</div>
+    <form data-act="transfer"><select name="player_id">${playerOpts}</select>
+      <label class="lbl">Покупатель</label><select name="to_team_id">${optTeams(teams)}</select>
+      <input name="price" type="number" step="0.01" min="0" placeholder="Цена" required>
+      <button class="btn">Создать заявку</button></form></div></details>
+
+  <details data-k="lineup"><summary>👥 Состав команды</summary><div class="inner">
+    <select id="lnTeam"><option value="">— выберите команду —</option>${optTeams(teams)}</select>
+    <div id="lnBox" style="margin-top:10px"></div></div></details>`;
+}
+
+async function loadResult(id) {
+  const box = $("#resBox");
+  if (!id) { box.innerHTML = ""; return; }
+  const m = await api("/matches/" + id);
+  const ps = adm.players.filter((p) => p.team_id === m.home_id || p.team_id === m.away_id);
+  const statusOpts = Object.entries({ scheduled: "Запланирован", live: "Идёт", finished: "Завершён" })
+    .map(([k, v]) => `<option value="${k}" ${k === m.status ? "selected" : ""}>${v}</option>`).join("");
+  const evs = m.events.map((e) => `<div class="list-row"><div class="grow">${e.minute}' ${EV_ICON[e.type]}
+    ${esc(e.player_name)}</div><button class="btn sm bad" data-do="delevent" data-id="${e.id}">✕</button></div>`).join("");
+  box.innerHTML = `
+    <form data-act="score"><input type="hidden" name="id" value="${m.id}">
+      <div class="m-top"><span>${esc(m.home_name)}</span><span>${esc(m.away_name)}</span></div>
+      <div class="row2"><input name="home_score" type="number" min="0" value="${m.home_score}">
+      <input name="away_score" type="number" min="0" value="${m.away_score}"></div>
+      <select name="status">${statusOpts}</select>
+      <button class="btn">Сохранить счёт</button></form>
+    <div class="section-title">События</div>${evs || '<div class="empty">Событий нет</div>'}
+    <form data-act="event" style="margin-top:8px"><input type="hidden" name="id" value="${m.id}">
+      <select name="player_id">${ps.map((p) => `<option value="${p.id}">${esc(p.name)} (${esc(p.team_name)})</option>`).join("")}</select>
+      <div class="row2"><select name="type">${Object.keys(EV_NAME).map((k) => `<option value="${k}">${EV_ICON[k]} ${EV_NAME[k]}</option>`).join("")}</select>
+      <input name="minute" type="number" min="0" max="130" placeholder="Минута" required></div>
+      <button class="btn ghost">Добавить событие</button></form>`;
+  box.dataset.id = id;
+}
+
+async function loadLineup(teamId) {
+  const box = $("#lnBox");
+  if (!teamId) { box.innerHTML = ""; return; }
+  const d = await api(`/teams/${teamId}/lineup`);
+  box.innerHTML = `<form data-act="lineup"><input type="hidden" name="team_id" value="${teamId}">
+    <div class="checks">${d.players.map((p) => `<label><input type="checkbox" name="starter" value="${p.id}" ${p.is_starter ? "checked" : ""}>
+      <span class="pill">${p.position}</span> ${esc(p.name)} <span class="sub" style="color:var(--hint)">${p.rating}</span></label>`).join("")}</div>
+    <div class="sub" style="color:var(--hint);font-size:12px">Отмеченные — в старте, остальные — в запасе</div>
+    <button class="btn">Сохранить состав</button></form>`;
+  box.dataset.players = JSON.stringify(d.players.map((p) => p.id));
+}
+
+const num = (v) => (v === "" || v == null ? null : Number(v));
+
+/* Обработчики форм админ-панели: возвращают промис запроса */
+const ACTIONS = {
+  team: (v) => api("/teams", "POST", { name: v.name, logo_url: v.logo_url || "", manager_tg_id: num(v.manager_tg_id), budget: num(v.budget) || 0 }),
+  player: (v) => api("/players", "POST", { name: v.name, position: v.position, rating: num(v.rating) || 70, team_id: num(v.team_id), value: num(v.value) || 0 }),
+  match: (v) => api("/matches", "POST", { tour: num(v.tour), date: new Date(v.date).toISOString(), home_id: num(v.home_id), away_id: num(v.away_id) }),
+  score: (v) => api("/matches/" + v.id, "PUT", { home_score: num(v.home_score) || 0, away_score: num(v.away_score) || 0, status: v.status }),
+  event: (v) => api(`/matches/${v.id}/events`, "POST", { player_id: num(v.player_id), type: v.type, minute: num(v.minute) || 0 }),
+  budget: (v) => api(`/teams/${v.team_id}/budget`, "POST", { amount: num(v.amount), reason: v.reason || "Корректировка администратором" }),
+  transfer: (v) => api("/transfers", "POST", { player_id: num(v.player_id), to_team_id: num(v.to_team_id), price: num(v.price) || 0 }),
+};
+
+async function rerenderAdmin() {
+  const open = $$("details[open]").map((d) => d.dataset.k);
+  const resId = ($("#resBox") || {}).dataset ? $("#resBox").dataset.id : null;
+  $("#view").innerHTML = await renderAdmin();
+  open.forEach((k) => { const d = $(`details[data-k="${k}"]`); if (d) d.open = true; });
+  if (resId) { $("#resMatch").value = resId; await loadResult(resId); }
+}
+
+document.addEventListener("submit", async (e) => {
+  const form = e.target.closest("form[data-act]");
+  if (!form) return;
+  e.preventDefault();
+  const act = form.dataset.act;
+  const fd = new FormData(form);
+  const v = Object.fromEntries(fd.entries());
+  const btn = form.querySelector("button");
+  if (btn) btn.disabled = true;
+  try {
+    if (act === "lineup") {
+      const all = JSON.parse($("#lnBox").dataset.players || "[]");
+      const starters = fd.getAll("starter").map(Number);
+      await api(`/teams/${v.team_id}/lineup`, "PUT", { starters, bench: all.filter((id) => !starters.includes(id)) });
+      toast("Состав сохранён");
+    } else {
+      await ACTIONS[act](v);
+      toast("Готово ✓");
+    }
+    if (act === "score" || act === "event") await loadResult(v.id);
+    else await rerenderAdmin();
+  } catch (err) {
+    toast(err.message, true);
+    if (btn) btn.disabled = false;
+  }
+});
+
+/* ---------------- события интерфейса ---------------- */
+document.addEventListener("click", async (e) => {
+  const q = (sel) => e.target.closest(sel);
+  let el;
+  if ((el = q("[data-tab]"))) return show(el.dataset.tab);
+  if ((el = q("[data-tour]"))) { state.tour = Number(el.dataset.tour); return show("matches"); }
+  if ((el = q("[data-team]"))) { state.squadTeam = Number(el.dataset.team); return show("squads"); }
+  if ((el = q("[data-rmode]"))) { state.ratingsMode = el.dataset.rmode; return show("ratings"); }
+  if ((el = q("[data-fin]"))) { state.finTab = el.dataset.fin; return show("finance"); }
+  if ((el = q("[data-match]"))) return openMatch(el.dataset.match);
+  if ((el = q("[data-do]"))) {
+    const { do: what, id } = el.dataset;
+    try {
+      if (what === "approve") { await api(`/transfers/${id}/approve`, "POST"); toast("Трансфер одобрен ✓"); await rerenderAdmin(); }
+      if (what === "reject") { await api(`/transfers/${id}/reject`, "POST"); toast("Трансфер отклонён"); await rerenderAdmin(); }
+      if (what === "delevent") { await api(`/events/${id}`, "DELETE"); await loadResult($("#resBox").dataset.id); }
+    } catch (err) { toast(err.message, true); }
+  }
+});
+
+document.addEventListener("change", (e) => {
+  if (e.target.id === "resMatch") loadResult(e.target.value).catch((err) => toast(err.message, true));
+  if (e.target.id === "lnTeam") loadLineup(e.target.value).catch((err) => toast(err.message, true));
+});
+
+$("#sheetClose").addEventListener("click", closeSheet);
+$("#sheet").addEventListener("click", (e) => { if (e.target.id === "sheet") closeSheet(); });
+$("#adminBtn").addEventListener("click", () => show(state.tab === "admin" ? "standings" : "admin"));
+
+/* Автообновление таблицы и матчей каждые 30 секунд */
+setInterval(() => {
+  const busy = !$("#sheet").classList.contains("hidden") || (document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName));
+  if (!busy && (state.tab === "standings" || state.tab === "matches")) show(state.tab, true);
+}, 30000);
+
+/* ---------------- старт ---------------- */
+(async function init() {
+  try {
+    state.me = await api("/me");
+    if (state.me.is_admin) $("#adminBtn").classList.remove("hidden");
+  } catch (e) {
+    $("#view").innerHTML = `<div class="card err">${esc(e.message)}</div>`;
+    return;
+  }
+  const wantAdmin = new URLSearchParams(location.search).get("admin") === "1";
+  show(wantAdmin && state.me.is_admin ? "admin" : "standings");
+})();
+</script>
+</body>
+</html>
