@@ -724,7 +724,6 @@ async def ratings_players(sort: str = "rating", limit: int = 50, session: AsyncS
     rows.sort(key=lambda r: (-r[sort], -r["rating"], r["name"]))
     return rows[: max(1, min(limit, 2000))]
 
-
 @public.get("/ratings/teams")
 async def ratings_teams(session: AsyncSession = Depends(get_session)):
     return await build_team_ratings(session)
